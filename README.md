@@ -1,6 +1,6 @@
 # Isoxya website
 
-The static website for [Isoxya](https://github.com/Isoxya/desktop), published
+The static website for [Isoxya](https://github.com/Isoxya/automator), published
 with GitHub Pages from this repository.
 
 ## Preview locally
@@ -24,4 +24,4 @@ To update the site, edit `index.html`, `styles.css`, or `script.js` and push to
 ## License
 
 Content is licensed under GPL-3.0-or-later; see [COPYING](COPYING). The Isoxya
-icon comes from the desktop repository.
+icon comes from the automator repository.
