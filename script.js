@@ -1,19 +1,142 @@
 (() => {
   const header = document.querySelector(".site-header");
+  const scrollProgress = document.querySelector(".scroll-progress");
   let headerQueued = false;
 
   const syncHeader = () => {
-    header?.classList.toggle("is-scrolled", window.scrollY > 8);
+    const scrolled = window.scrollY > 8;
+    header?.classList.toggle("is-scrolled", scrolled);
+    if (scrollProgress) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      scrollProgress.style.setProperty("--progress", progress.toFixed(4));
+    }
     headerQueued = false;
   };
 
-  if (header) {
+  if (header || scrollProgress) {
     syncHeader();
     window.addEventListener("scroll", () => {
       if (headerQueued) return;
       headerQueued = true;
       requestAnimationFrame(syncHeader);
     }, { passive: true });
+    window.addEventListener("resize", () => {
+      if (headerQueued) return;
+      headerQueued = true;
+      requestAnimationFrame(syncHeader);
+    }, { passive: true });
+  }
+
+  const navLinks = Array.from(document.querySelectorAll(".nav a[href^='#']"));
+  if (navLinks.length && "IntersectionObserver" in window) {
+    const visibleSections = new Set();
+    const setActiveNav = (id) => {
+      navLinks.forEach((link) => {
+        const on = id !== null && link.getAttribute("href") === `#${id}`;
+        link.classList.toggle("is-active", on);
+        if (on) {
+          link.setAttribute("aria-current", "location");
+        } else {
+          link.removeAttribute("aria-current");
+        }
+      });
+    };
+    const sectionObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          visibleSections.add(entry.target.id);
+        } else {
+          visibleSections.delete(entry.target.id);
+        }
+      });
+      let activeId = null;
+      navLinks.forEach((link) => {
+        const id = link.getAttribute("href").slice(1);
+        if (activeId === null && visibleSections.has(id)) activeId = id;
+      });
+      setActiveNav(activeId);
+    }, {
+      rootMargin: "-38% 0px -54% 0px",
+      threshold: 0,
+    });
+
+    navLinks.forEach((link) => {
+      const section = document.getElementById(link.getAttribute("href").slice(1));
+      if (section) sectionObserver.observe(section);
+    });
+  }
+
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  const spotlights = Array.from(document.querySelectorAll(".spotlight"));
+  if (spotlights.length && finePointer.matches) {
+    spotlights.forEach((el) => {
+      el.addEventListener("pointermove", (event) => {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty("--mx", `${event.clientX - rect.left}px`);
+        el.style.setProperty("--my", `${event.clientY - rect.top}px`);
+      }, { passive: true });
+    });
+  }
+
+  const tiltRoot = document.querySelector("[data-tilt]");
+  if (tiltRoot && finePointer.matches && !reduceMotion.matches) {
+    const stage = tiltRoot.querySelector(".hero-stage");
+    if (stage) {
+      tiltRoot.addEventListener("pointermove", (event) => {
+        const rect = tiltRoot.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const px = (event.clientX - rect.left) / rect.width - 0.5;
+        const py = (event.clientY - rect.top) / rect.height - 0.5;
+        stage.style.setProperty("--ry", `${(px * 5).toFixed(2)}deg`);
+        stage.style.setProperty("--rx", `${(-py * 3.5).toFixed(2)}deg`);
+      }, { passive: true });
+      tiltRoot.addEventListener("pointerleave", () => {
+        stage.style.setProperty("--ry", "0deg");
+        stage.style.setProperty("--rx", "0deg");
+      });
+    }
+  }
+
+  const counters = Array.from(document.querySelectorAll("[data-count]"));
+  if (counters.length) {
+    const paintCounter = (el, value) => {
+      const prefix = el.dataset.prefix || "";
+      const suffix = el.dataset.suffix || "";
+      el.textContent = `${prefix}${value}${suffix}`;
+    };
+    const runCounter = (el) => {
+      const target = Number(el.dataset.count);
+      if (!Number.isFinite(target)) return;
+      if (reduceMotion.matches) {
+        paintCounter(el, target);
+        return;
+      }
+      const duration = 1100;
+      const start = performance.now();
+      const tick = (now) => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        paintCounter(el, Math.round(target * eased));
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    };
+
+    if ("IntersectionObserver" in window) {
+      const counterObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          counterObserver.unobserve(entry.target);
+          runCounter(entry.target);
+        });
+      }, { threshold: 0.65 });
+      counters.forEach((el) => counterObserver.observe(el));
+    } else {
+      counters.forEach((el) => paintCounter(el, Number(el.dataset.count)));
+    }
   }
 
   const revealItems = Array.from(document.querySelectorAll("[data-reveal]"));
